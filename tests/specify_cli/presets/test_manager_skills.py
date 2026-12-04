@@ -2216,6 +2216,55 @@ class TestPresetSkills(PresetArtifactTestHelpers):
         skill_name, _legacy = manager._skill_names_for_command(command_name)
         return manager, skills_dir / skill_name / "SKILL.md", preset_dirs
 
+    @pytest.mark.parametrize("ai", ["claude", "codex"])
+    def test_rescaffold_does_not_render_a_lower_layer_of_a_baseless_stack(
+        self, project_dir, temp_dir, ai
+    ):
+        """With no base to compose onto, install skips the command; a
+        rescaffold must not write the lower composing layer's raw fragment
+        as the whole skill for a native skill agent."""
+        with pytest.warns(UserWarning, match="no base"):
+            manager, skill_file, _preset_dirs = self._install_custom_command_stack(
+                project_dir,
+                temp_dir,
+                [
+                    ("middle-preset", "Middle body", "append", 20),
+                    ("top-preset", "Top body", "append", 10),
+                ],
+                ai=ai,
+            )
+        assert not skill_file.exists()
+
+        with pytest.warns(UserWarning, match="no base"):
+            manager.register_enabled_presets_for_agent(ai)
+
+        assert not skill_file.exists()
+
+    @pytest.mark.parametrize("ai", ["claude", "codex"])
+    def test_rescaffold_still_composes_a_stack_with_a_base(
+        self, project_dir, temp_dir, ai
+    ):
+        """A lower composing layer is still registered when a base exists, so
+        a rescaffold renders the same composition as install."""
+        manager, skill_file, _preset_dirs = self._install_custom_command_stack(
+            project_dir,
+            temp_dir,
+            [
+                ("base-preset", "Base preset body", "replace", 30),
+                ("middle-preset", "Middle body", "append", 20),
+                ("top-preset", "Top body", "append", 10),
+            ],
+            ai=ai,
+        )
+        installed = skill_file.read_text(encoding="utf-8")
+        assert "Base preset body" in installed
+        assert "Middle body" in installed
+        assert "Top body" in installed
+
+        manager.register_enabled_presets_for_agent(ai)
+
+        assert skill_file.read_text(encoding="utf-8") == installed
+
     def test_remove_base_in_three_layer_custom_stack_invalidates_all_caches_before_rescaffold(
         self, project_dir, temp_dir
     ):

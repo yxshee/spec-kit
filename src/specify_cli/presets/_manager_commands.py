@@ -173,6 +173,16 @@ class _PresetCommandMethods:
                             stacklevel=2,
                         )
                         continue
+                elif layers and not any(
+                    layer["strategy"] == "replace" for layer in layers
+                ):
+                    # Not the top layer, and nothing in the stack is a base
+                    # to compose onto: the top layer skips the command above
+                    # and reconciliation cannot compose it, so a raw write
+                    # here would leave this layer's fragment behind as the
+                    # whole command (a native skill agent keeps it as its
+                    # SKILL.md). Skip it, as install does.
+                    continue
                 else:
                     # Not the top layer — register raw file; reconciliation
                     # will overwrite with the correct composed/winning content.
